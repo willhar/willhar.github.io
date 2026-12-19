@@ -69,8 +69,9 @@ function makeBot(kind, rng) {
    phase), so the RL bots work on any static host — no server needed.
    chooseAction returns a Promise; on ANY failure (CDN/model load,
    inference, illegal card) it falls back to the heuristic so a game
-   never stalls.  Play-phase only: passing stays the JS heuristic, as
-   before. */
+   never stalls.  Passing uses the same trained head: pass() runs the
+   ONNX session through the 3 pass sub-steps (phase 1/2/3) and masks
+   already-picked cards; on failure it falls back to heuristicPass. */
 const ORT_CDN = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
 const LOCAL_BOTS = {
   mlp4m: ["mlp4m", "MLP-4M (run 3, strongest)", "passing_played", "models/mlp4m.onnx"],
@@ -138,6 +139,36 @@ function makeLocalBot(spec) {
         })
         .catch((e) => fallback(game, player, e.message));
     },
-    pass: (hand) => heuristicPass(hand),
+    pass: (hand, passDir, seat) => {
+      if (!hand || hand.length !== 13) return Promise.resolve(heuristicPass(hand));
+      if (passDir === 3) return Promise.resolve([]); // PASS_KEEP — no pass
+      const doPass = async () => {
+        const session = await _getSession(spec);
+        const picks = [];
+        for (let t = 0; t < 3; t++) {
+          const feats = encodeFeatures(
+            stateFromPass(hand, seat || 0), seat || 0, spec[2], passDir || 0, 1 + t);
+          const tensor = new _ort.Tensor("float32", feats, [1, feats.length]);
+          const out = await session.run({ features: tensor });
+          const logits = out.logits.data;
+          let best = -1, bestVal = -Infinity;
+          for (const c of hand) {
+            if (picks.includes(c)) continue;
+            if (logits[c] > bestVal) { bestVal = logits[c]; best = c; }
+          }
+          if (best < 0) throw new Error("no legal pass card");
+          picks.push(best);
+        }
+        return picks;
+      };
+      return doPass().catch((e) => {
+        if (!warned) {
+          warned = true;
+          console.warn("local pass unavailable (" + e.message + ") — heuristic fallback");
+          if (window.onModelDown) window.onModelDown(e.message);
+        }
+        return heuristicPass(hand);
+      });
+    },
   };
 }

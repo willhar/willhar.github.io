@@ -125,7 +125,13 @@ function startHand() {
     return;
   }
   G.phase = "pass";
-  for (let p = 1; p < 4; p++) G.passPicks[p] = G.bots[p].pass(G.dealHands[p]);
+  for (let p = 1; p < 4; p++) {
+    // pass may be sync (heuristic/random) or async (local ONNX model);
+    // normalize and land the picks in G.passPicks while the human thinks.
+    Promise.resolve(G.bots[p].pass(G.dealHands[p], G.passDir, p)).then((picks) => {
+      if (Array.isArray(picks) && picks.length === 3) G.passPicks[p] = picks;
+    }).catch(() => { G.passPicks[p] = heuristicPass(G.dealHands[p]); });
+  }
   renderAll();
   setStatus("Hand " + (G.handNum + 1) + " — pass 3 cards " + PASS_INFO[G.passDir].phrase + ".");
 }
@@ -134,6 +140,12 @@ function confirmPass() {
   if (G.phase !== "pass" || G.selPass.length !== 3) return;
   G.passPicks[0] = G.selPass.slice();
   G.selPass = [];
+  // async bot passes may not have landed if the human confirmed instantly
+  for (let p = 1; p < 4; p++) {
+    if (!Array.isArray(G.passPicks[p]) || G.passPicks[p].length !== 3) {
+      G.passPicks[p] = heuristicPass(G.dealHands[p]);
+    }
+  }
   const newHands = exchangeHands(G.dealHands, G.passDir, G.passPicks);
   beginPlay(newHands);
 }

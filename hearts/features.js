@@ -27,10 +27,12 @@ function _rollDeck(played, actor) {
 /* state: { hands[4][], table[{player,card}], leader, leadSuit,
             heartsAllowed, firstTrick, handSize, penalties[4],
             colHearts[4], colQueen[4] bool, colJack[4] bool,
-            playHistory[{seat,card}] } */
-function encodeFeatures(state, actor, layout, passDir) {
+            playHistory[{seat,card}] }
+   phase: 0 = play, 1/2/3 = pass sub-steps 0/1/2 (PHASE_PASS_BASE + t). */
+function encodeFeatures(state, actor, layout, passDir, phase) {
   layout = layout || "passing_played";
   passDir = passDir || 0;
+  phase = phase || 0;
   const out = [];
   const push = (v) => out.push(v);
 
@@ -104,8 +106,9 @@ function encodeFeatures(state, actor, layout, passDir) {
   for (const v of _roll(state.colQueen, actor)) out.push(v ? 1 : 0);
   for (const v of _roll(state.colJack, actor)) out.push(v ? 1 : 0);
 
-  // -- 16. phase block: phase one-hot (play) + pass_dir one-hot
-  out.push(1, 0, 0, 0);
+  // -- 16. phase block: phase one-hot [play, pass_0, pass_1, pass_2]
+  //        + pass_dir one-hot
+  out.push(...[0, 0, 0, 0].map((_, i) => (i === phase ? 1 : 0)));
   out.push(...[0, 0, 0, 0].map((_, i) => (i === passDir ? 1 : 0)));
 
   // -- 17. played-by-seat (layout "passing_played" only)
@@ -142,6 +145,41 @@ function stateFromGame(game, playHistory, passDir) {
   };
 }
 
+/* Build a pass-phase state from just the acting seat's hand. The other
+   seats are filled with the remaining 39 cards arbitrarily: during the
+   pass phase every feature except the actor's own hand is zero, and the
+   seen-flags block stays all-zero as long as all 52 cards are placed
+   (mirrors passing_ppo._PassState in training). leader is fixed at 0,
+   exactly as in _PassState, so the seat-relative rotation matches. */
+function stateFromPass(hand, seat) {
+  const rest = [];
+  for (let c = 0; c < 52; c++) if (!hand.includes(c)) rest.push(c);
+  const hands = [];
+  let ri = 0;
+  for (let s = 0; s < 4; s++) {
+    if (s === seat) {
+      hands.push(hand.slice());
+    } else {
+      hands.push(rest.slice(ri, ri + 13));
+      ri += 13;
+    }
+  }
+  return {
+    hands: hands,
+    table: [],
+    leader: 0,
+    leadSuit: 0,
+    heartsAllowed: false,
+    firstTrick: true,
+    handSize: 13,
+    penalties: [0, 0, 0, 0],
+    colHearts: [0, 0, 0, 0],
+    colQueen: [false, false, false, false],
+    colJack: [false, false, false, false],
+    playHistory: [],
+  };
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { encodeFeatures, stateFromGame };
+  module.exports = { encodeFeatures, stateFromGame, stateFromPass };
 }
