@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>Hearts — Will Harwood</title>
+  <link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+  <canvas id="noise-canvas" aria-hidden="true"></canvas>
+  <div class="container">
+    <header>
+      <div class="top-row">
+        <h1 class="scramble-link" id="title">Hearts</h1>
+        <nav>
+          <a href="../index.html">Home</a>
+          <a href="../projects.html">Projects</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="game" id="game">
+      <div class="game-top">
+        <div class="game-bar">
+          <div class="game-info">
+            <span class="chip" id="hand-label">Hand 1</span>
+            <span class="chip pass-chip" id="pass-label">Pass LEFT</span>
+            <span class="chip rule-chip" id="rule-chip" hidden>1st trick: no ♥ Q♠</span>
+          </div>
+          <div class="game-buttons">
+            <select id="bot-kind" aria-label="Bot difficulty">
+              <option value="local:mlp4m" selected>RL: MLP-4M (best)</option>
+              <option value="local:champ">RL: Champ MLP</option>
+              <option value="heuristic">Heuristic bots</option>
+              <option value="random">Random bots</option>
+              <option value="mixed">Mixed bots</option>
+            </select>
+            <button id="btn-new" type="button">New game</button>
+            <button id="btn-rules" type="button">Rules</button>
+          </div>
+        </div>
+
+        <div class="scoreboard" id="scoreboard"></div>
+      </div>
+
+      <div class="game-main">
+        <div class="table" id="table">
+          <div class="seat-row north-row">
+            <div class="seat" id="seat-2"></div>
+          </div>
+          <div class="mid-row">
+            <div class="seat" id="seat-1"></div>
+            <div class="trick-zone">
+              <div class="trick" id="trick">
+                <div class="trick-slot slot-n" data-seat="2"></div>
+                <div class="trick-slot slot-w" data-seat="1"></div>
+                <div class="trick-slot slot-e" data-seat="3"></div>
+                <div class="trick-slot slot-s" data-seat="0"></div>
+              </div>
+            </div>
+            <div class="seat" id="seat-3"></div>
+          </div>
+        </div>
+
+        <div class="bottom">
+          <div class="status-line" id="status">&nbsp;</div>
+          <div class="hand" id="hand"></div>
+          <div class="controls" id="controls"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- hand summary -->
+  <div class="modal-overlay hidden" id="modal-hand">
+    <div class="modal">
+      <h2 id="hand-modal-title">Hand complete</h2>
+      <div id="hand-modal-body"></div>
+      <div class="modal-buttons">
+        <button id="btn-next-hand" type="button">Next hand →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- match end -->
+  <div class="modal-overlay hidden" id="modal-match">
+    <div class="modal">
+      <h2 id="match-modal-title">Game over</h2>
+      <div id="match-modal-body"></div>
+      <div class="modal-buttons">
+        <button id="btn-play-again" type="button">Play again</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- rules -->
+  <div class="modal-overlay hidden" id="modal-rules">
+    <div class="modal">
+      <h2>Hearts rules</h2>
+      <div class="rules-body">
+        <p><strong>Goal:</strong> avoid taking penalty cards. Lowest total score wins; the match ends as soon as anyone reaches <strong>100 points</strong>.</p>
+        <ul>
+          <li><strong>Penalties:</strong> every heart is +1, Queen of Spades is +13.</li>
+          <li><strong>Jack of Diamonds:</strong> worth <strong>−10</strong> — whoever wins the trick containing it gets 10 points <em>back</em>. Capture it on purpose.</li>
+          <li><strong>Passing:</strong> after each deal, pass 3 cards face-down. The direction rotates each hand: <strong>left → right → across → no pass</strong>, then repeat.</li>
+          <li><strong>First trick:</strong> no hearts or Queen of Spades may be played (the Jack of Diamonds is fair game). The player with the lowest club leads it forced.</li>
+          <li><strong>Hearts broken:</strong> you may not <em>lead</em> a heart until someone is forced to play one (void in the led suit, or no alternative). After that, hearts are live.</li>
+          <li><strong>Follow suit</strong> if you can; otherwise play anything.</li>
+          <li><strong>Tricks:</strong> highest card of the led suit wins and leads next. The trick's penalties go to the winner.</li>
+          <li><strong>Shooting the moon:</strong> take all 13 hearts + Queen of Spades and everyone else scores 26 while you score 0 (−10 if you also hold the Jack of Diamonds).</li>
+        </ul>
+        <p class="muted">This demo runs the same rules engine as the Hearts reinforcement-learning project — including the J♦ = −10 variant and the exact hearts-breaking semantics.</p>
+      </div>
+      <div class="modal-buttons">
+        <button id="btn-rules-close" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="engine.js?v=2"></script>
+  <script src="features.js?v=1"></script>
+  <script src="bots.js?v=4"></script>
+  <script src="ui.js?v=3"></script>
+</body>
+</html>

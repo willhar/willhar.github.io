@@ -1,0 +1,512 @@
+/* Hearts demo — styled to match willhar.com (black bg, amber mono text,
+   noise canvas, thin amber borders). */
+
+:root {
+  --bg: #000000;
+  --text: #ffbf47;
+  --muted: #d7a14a;
+  --accent: #ffcc66;
+  --link: #ffd28a;
+  --line: rgba(255, 191, 71, 0.4);
+  --line-soft: rgba(255, 191, 71, 0.18);
+  --font: Consolas, "Courier New", monospace;
+  --card-w: 74px;
+  --card-h: 104px;
+  --hand-overlap: -0.42;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+  position: relative;
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#noise-canvas {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  opacity: 0.15;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.container {
+  position: relative;
+  z-index: 1;
+  max-width: 940px;
+  margin: 0 auto;
+  padding: 1.6rem 1rem calc(1.6rem + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+header { margin-bottom: 0.9rem; }
+
+.top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(1.6rem, 5vw, 2.4rem);
+  letter-spacing: -0.02em;
+}
+
+nav { display: flex; gap: 1rem; font-size: 0.95rem; }
+
+a { color: var(--link); text-decoration: none; font-weight: 600; }
+.hl-link {
+  background: linear-gradient(#ffbf47, #ffbf47) no-repeat left bottom;
+  background-size: 0% 2px;
+  transition: background-size 0.3s ease;
+  padding-bottom: 2px;
+}
+.hl-link:hover { background-size: 100% 2px; }
+a, .scramble-link { display: inline-block; transition: transform 0.12s ease-out; will-change: transform; }
+
+.scramble-link { cursor: default; }
+
+/* ---------- game layout ---------- */
+
+.game {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.game-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.game-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+.game-info { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+.game-buttons { display: flex; gap: 0.5rem; align-items: center; }
+
+button, select {
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.32rem 0.75rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:hover:not(:disabled), select:hover { border-color: var(--accent); color: var(--accent); }
+button:disabled { opacity: 0.4; cursor: default; }
+select option { background: #0a0a0a; color: var(--text); }
+
+.chip {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.1rem 0.7rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.pass-chip { color: var(--accent); border-color: var(--accent); }
+.pass-chip.keep { color: var(--muted); border-color: var(--line); }
+.rule-chip {
+  color: var(--muted);
+  border-style: dashed;
+  font-size: 0.78rem;
+}
+
+/* ---------- scoreboard ---------- */
+
+.scoreboard {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.6rem;
+}
+
+.score-chip {
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  padding: 0.12rem 0.75rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.score-chip b { color: var(--text); font-weight: 600; }
+.score-chip.lowest { border-color: var(--accent); }
+.score-chip.lowest b { color: var(--accent); }
+.score-chip.danger b { color: #ff8f66; }
+.score-chip .delta {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 0.85em;
+  margin-left: 0.15rem;
+}
+
+/* ---------- table ---------- */
+
+.table {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 240px;
+  gap: 0.4rem;
+}
+
+.north-row { display: flex; justify-content: center; }
+
+.mid-row {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 0;
+}
+
+.seat { display: flex; }
+
+.seat-box {
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: rgba(255, 191, 71, 0.03);
+  padding: 0.4rem 0.6rem;
+  text-align: center;
+  min-width: 96px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.seat.active .seat-box {
+  border-color: var(--accent);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.seat.receiving .seat-box {
+  border-style: dashed;
+  border-color: var(--accent);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 4px rgba(255, 204, 102, 0.15); }
+  50% { box-shadow: 0 0 16px rgba(255, 204, 102, 0.45); }
+}
+
+.seat-name { font-weight: 700; font-size: 0.9rem; }
+.seat-cards { margin-top: 0.25rem; line-height: 1; }
+.mini-back {
+  display: inline-block;
+  width: 11px; height: 16px;
+  border: 1px solid rgba(255, 191, 71, 0.55);
+  border-radius: 2px;
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 191, 71, 0.22) 0 1px, transparent 1px 4px),
+    #14100a;
+  margin-right: 1px;
+  vertical-align: middle;
+}
+.seat-count { font-size: 0.75rem; color: var(--muted); margin-left: 3px; vertical-align: middle; }
+.seat-flag { font-size: 0.72rem; color: var(--accent); min-height: 1.1em; }
+
+/* ---------- trick zone ---------- */
+
+.trick-zone {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  gap: 0.3rem;
+}
+
+.trick {
+  position: relative;
+  width: calc(var(--card-w) * 3);
+  height: calc(var(--card-h) * 2);
+}
+
+.trick-slot { position: absolute; }
+.slot-s { bottom: 0; left: 50%; transform: translateX(-50%); }
+.slot-n { top: 0; left: 50%; transform: translateX(-50%); }
+.slot-w { left: 0; top: 50%; transform: translateY(-50%); }
+.slot-e { right: 0; top: 50%; transform: translateY(-50%); }
+
+.trick-card { animation: cardIn 0.22s ease-out; }
+.trick-card.won {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(255, 204, 102, 0.55);
+}
+.trick.collecting .trick-card {
+  transition: transform 0.25s ease-in, opacity 0.25s ease-in;
+  opacity: 0;
+}
+
+@keyframes cardIn {
+  from { transform: translateY(18px) scale(0.75); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+/* ---------- bottom: status / hand / controls ---------- */
+
+.bottom { margin-top: 0.4rem; }
+
+.status-line {
+  min-height: 1.6em;
+  font-size: 0.9rem;
+  color: var(--muted);
+  text-align: center;
+}
+.status-line.flash { color: var(--accent); }
+
+.hand {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding: 14px 0 6px;
+  min-height: calc(var(--card-h) + 30px);
+  border-radius: 12px;
+}
+.hand.your-turn {
+  box-shadow: 0 0 26px rgba(255, 204, 102, 0.16), inset 0 0 34px rgba(255, 204, 102, 0.07);
+}
+
+.hand .card {
+  margin-left: calc(var(--card-w) * var(--hand-overlap));
+  transition: transform 0.12s ease-out, box-shadow 0.12s ease-out, opacity 0.2s;
+  touch-action: manipulation; /* no double-tap zoom: tap-tap-to-play must stay snappy */
+}
+.hand .card:first-child { margin-left: 0; }
+.hand .card.playable { cursor: pointer; }
+.hand .card.selectable { cursor: pointer; }
+/* hover-lift ONLY on real pointer devices — mobile browsers keep :hover
+   stuck on the last-tapped card, which auto-lifts one card on every re-render */
+@media (hover: hover) and (pointer: fine) {
+  .hand .card.playable:hover { transform: translateY(-12px); z-index: 5; }
+  .hand .card.selectable:hover { transform: translateY(-10px); z-index: 5; }
+}
+.hand .card.sel {
+  transform: translateY(-18px);
+  box-shadow: 0 0 0 2px var(--accent), 0 8px 16px rgba(0, 0, 0, 0.6);
+  z-index: 6;
+}
+.hand .card.dim { opacity: 0.5; }
+.hand .card.shake { animation: shake 0.3s ease; }
+
+/* Pass phase on small screens: wrapped grid instead of the overlapping
+   fan — full-card tap targets. Fan slivers are only ~24px wide (54px
+   card, 55% overlap), below the 44px touch guideline, so neighbouring
+   cards absorb mis-taps and small cards get hard to pick. */
+@media (max-width: 760px) {
+  .hand.pass-grid {
+    flex-wrap: wrap;
+    justify-content: center;
+    align-content: center;
+    gap: 8px;
+    max-width: 310px; /* 5 cards per row -> balanced 5+5+3 */
+    margin: 0 auto;
+    padding: 10px 0;
+    min-height: 0;
+  }
+  .hand.pass-grid .card { margin-left: 0; }
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+
+.controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 2.6rem;
+  flex-wrap: wrap;
+}
+
+.hint { font-size: 0.8rem; color: var(--muted); opacity: 0.8; }
+/* global hide utility — must come after .controls/.hand display rules to win ties */
+.hidden { display: none; }
+
+/* ---------- cards ---------- */
+
+.card {
+  width: var(--card-w);
+  height: var(--card-h);
+  background: #f7f3e8;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: calc(var(--card-w) * 0.09);
+  position: relative;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  user-select: none;
+  -webkit-user-select: none;
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+
+.card.red { color: #c0392b; }
+.card.black { color: #1b1b1b; }
+
+.card .cr { position: absolute; line-height: 1; font-weight: 700; text-align: center; }
+.card .cr.tl { top: 5%; left: 7%; }
+.card .cr.br { bottom: 5%; right: 7%; transform: rotate(180deg); }
+.card .cr b { display: block; font-size: calc(var(--card-w) * 0.26); }
+.card .cr i { display: block; font-style: normal; font-size: calc(var(--card-w) * 0.21); margin-top: 1px; }
+.card .pip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--card-w) * 0.55);
+}
+
+.card.back {
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 191, 71, 0.18) 0 2px, transparent 2px 7px),
+    repeating-linear-gradient(-45deg, rgba(255, 191, 71, 0.18) 0 2px, transparent 2px 7px),
+    #14100a;
+  border: 1px solid rgba(255, 191, 71, 0.5);
+}
+
+/* ---------- modals ---------- */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  padding: 1rem;
+}
+.modal-overlay.hidden { display: none; }
+
+.modal {
+  background: #0a0a0a;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1.2rem 1.4rem;
+  max-width: 520px;
+  width: 100%;
+  max-height: 85dvh;
+  overflow: auto;
+  animation: fadeInUp 0.3s ease;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.modal h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
+.modal-buttons { margin-top: 1rem; display: flex; justify-content: center; }
+
+.summary-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.summary-table td, .summary-table th { padding: 0.3rem 0.5rem; text-align: left; border-bottom: 1px solid var(--line-soft); }
+.summary-table th { color: var(--muted); font-weight: 600; }
+.summary-table .win { color: var(--accent); }
+.summary-table .num { text-align: right; }
+
+.rules-body { font-size: 0.88rem; }
+.rules-body ul { margin: 0.4rem 0; padding-left: 1.2rem; }
+.rules-body li { margin-bottom: 0.45rem; }
+.rules-body .muted { color: var(--muted); font-size: 0.8rem; }
+.muted { color: var(--muted); }
+
+/* ---------- responsive ---------- */
+
+@media (max-width: 760px) {
+  :root {
+    --card-w: 58px;
+    --card-h: 82px;
+    --hand-overlap: -0.5;
+  }
+  .container { padding: 1rem 0.7rem calc(1.2rem + env(safe-area-inset-bottom)); }
+  .seat-box { min-width: 76px; padding: 0.3rem 0.4rem; }
+  .seat-name { font-size: 0.8rem; }
+  .mini-back { width: 8px; height: 12px; }
+  .game-bar { margin-bottom: 0.3rem; }
+  .scoreboard { margin-bottom: 0.4rem; }
+  .score-chip { font-size: 0.75rem; padding: 0.08rem 0.55rem; }
+  .table { min-height: 200px; }
+  button, select { min-height: 44px; } /* Apple HIG touch target */
+  .controls { gap: 0.6rem; }
+}
+
+@media (max-width: 430px) {
+  :root {
+    --card-w: 54px;   /* bigger tap targets (was 48px) */
+    --card-h: 77px;
+    --hand-overlap: -0.55;
+  }
+  .container { padding: 1rem 0.4rem calc(1.2rem + env(safe-area-inset-bottom)); }
+  .seat-box { min-width: 64px; }
+  .chip { font-size: 0.75rem; padding: 0.08rem 0.55rem; }
+  .rule-chip { font-size: 0.7rem; }
+  button, select { font-size: 0.78rem; padding: 0.3rem 0.6rem; }
+  .status-line { font-size: 0.8rem; }
+  .hint { font-size: 0.72rem; }
+}
+
+@media (max-width: 360px) {
+  :root {
+    --card-w: 46px;
+    --card-h: 65px;
+  }
+  .seat-box { min-width: 56px; }
+}
+
+@media (max-height: 620px) and (orientation: landscape) {
+  /* two-column layout: table left, hand/controls right */
+  :root {
+    --card-w: 46px;
+    --card-h: 64px;
+    --hand-overlap: -0.5;
+  }
+  .container { padding: 0.5rem 0.7rem; }
+  header { margin-bottom: 0.3rem; }
+  h1 { font-size: 1.4rem; }
+  .game-main { flex-direction: row; gap: 0.7rem; align-items: stretch; }
+  .table { flex: 1.6; min-height: 0; }
+  .bottom {
+    flex: 1.2;
+    margin-top: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+  .seat-box { min-width: 64px; padding: 0.2rem 0.35rem; }
+  .scoreboard { margin-bottom: 0.3rem; }
+  .hand { min-height: calc(var(--card-h) + 16px); padding: 8px 0 4px; }
+  .status-line { min-height: 1.4em; font-size: 0.78rem; }
+}
