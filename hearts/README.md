@@ -26,7 +26,7 @@ python3 -m http.server 8000
   `passing` / `passing_played` layouts). Verified bit-identical against
   Python by `tests/js_features_parity.cjs` (446 fixtures, max diff 0).
 - `bots.js` — random + heuristic bots, `heuristicPass`, and the local
-  ONNX bots (`mlp4m` = MLP-4M run 3, `champ` = 228-d passing MLP).
+  ONNX bots (`mlp4m` = MLP-4M ft2, `champ` = 228-MLP).
   Inference is lazy-loaded from the jsDelivr CDN; on any load failure
   the bots fall back to the heuristic. Play phase only — passing stays
   the JS heuristic.

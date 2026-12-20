@@ -74,8 +74,8 @@ function makeBot(kind, rng) {
    already-picked cards; on failure it falls back to heuristicPass. */
 const ORT_CDN = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
 const LOCAL_BOTS = {
-  mlp4m: ["mlp4m", "MLP-4M (run 3, strongest)", "passing_played", "models/mlp4m.onnx"],
-  champ: ["champ", "RL Champ (MLP)", "passing", "models/champ.onnx"],
+  mlp4m: ["mlp4m", "MLP-4M (ft2, strongest)", "passing_played", "models/mlp4m.onnx"],
+  champ: ["champ", "228-MLP", "passing", "models/champ.onnx"],
 };
 const _sessions = {};   // model id -> Promise<InferenceSession>
 let _ort = null;
