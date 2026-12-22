@@ -105,6 +105,19 @@ function _getSession(spec) {
   return _sessions[spec[0]];
 }
 
+/* Serialize session.run calls per session. The deal-time pass fires three
+   bots concurrently against the SAME session; onnxruntime-web 1.20.1's
+   wasm backend races on concurrent first runs (TypeError reading '3'
+   inside session.run), silently dropping 2 of 3 passes to heuristic.
+   A promise chain per session makes every run strictly sequential. */
+const _runChains = new Map(); // InferenceSession -> Promise chain
+function _runSession(session, feeds) {
+  const prev = _runChains.get(session) || Promise.resolve();
+  const run = prev.then(() => session.run(feeds));
+  _runChains.set(session, run.catch(() => {})); // keep chain alive on error
+  return run;
+}
+
 function makeLocalBot(spec) {
   let warned = false;
   const fallback = (game, player, why) => {
@@ -126,7 +139,7 @@ function makeLocalBot(spec) {
             stateFromGame(game, state.playHistory, state.passDir || 0),
             player, spec[2], state.passDir || 0);
           const tensor = new _ort.Tensor("float32", feats, [1, feats.length]);
-          return session.run({ features: tensor });
+          return _runSession(session, { features: tensor });
         })
         .then((out) => {
           const logits = out.logits.data; // flat Float32Array, length 52
@@ -149,7 +162,7 @@ function makeLocalBot(spec) {
           const feats = encodeFeatures(
             stateFromPass(hand, seat || 0), seat || 0, spec[2], passDir || 0, 1 + t);
           const tensor = new _ort.Tensor("float32", feats, [1, feats.length]);
-          const out = await session.run({ features: tensor });
+          const out = await _runSession(session, { features: tensor });
           const logits = out.logits.data;
           let best = -1, bestVal = -Infinity;
           for (const c of hand) {
@@ -171,4 +184,11 @@ function makeLocalBot(spec) {
       });
     },
   };
+}
+
+/* Pre-warm the default (strongest) model on page load so the first deal's
+   bot passes are not racing a cold CDN/model download. Fire-and-forget:
+   failures surface through the normal fallback path on first use. */
+if (typeof document !== "undefined") {
+  _getSession(LOCAL_BOTS.mlp4m).catch(() => {});
 }
